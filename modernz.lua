@@ -51,6 +51,7 @@ local user_opts = {
     vidscale = "auto",                     -- scale osc with the video
     scalewindowed = 1.0,                   -- osc scale factor when windowed
     scalefullscreen = 1.0,                 -- osc scale factor when fullscreen
+    min_scale = 1.2,                       -- in small windows, stop shrinking at this many desktop pixels per osc unit (0 = no limit)
 
     -- Elements display
     show_title = true,                     -- show title in the OSC
@@ -79,7 +80,7 @@ local user_opts = {
     -- Title bar settings
     show_window_title = false,             -- show window title in borderless/fullscreen mode
     window_title_font_size = 26,           -- window title font size
-    window_controls = true,                -- show window controls (close, minimize, maximize) in borderless/fullscreen
+    window_controls = false,               -- show window controls (close, minimize, maximize) in borderless/fullscreen
     windowcontrols_independent = true,     -- show window controls (top bar) and bottom bar independently on hover
 
     -- Subtitle and OSD display settings
@@ -118,6 +119,8 @@ local user_opts = {
     loop_button = true,                    -- show file loop button
     shuffle_button = false,                -- show shuffle button
     speed_button = true,                   -- show speed control button
+    window_size_button = true,             -- show button switching the window size: 100%, 75%
+    dlssg_button = true,                   -- show DLSS Frame Generation button (needs dlssg.lua of mpv-dlssg)
 
     buttons_always_active = "none",        -- force buttons to always be active. can add: playlist_prev, playlist_next
 
@@ -139,10 +142,10 @@ local user_opts = {
     title_color = "#FFFFFF",               -- color of the title
     cache_info_color = "#FFFFFF",          -- color of the cache information
     seekbar_cache_color = "#B1B1B1",       -- color of the cache ranges on the seekbar
-    seekbarfg_color = "#FF8232",           -- color of the seekbar progress
+    seekbarfg_color = "#76B900",           -- color of the seekbar progress
     seekbarbg_color = "#999999",           -- color of the remaining seekbar
-    seek_handle_color = "#C96508",         -- color of the seekbar handle
-    seek_handle_border_color = "#FF8232",  -- inner border color drawn inside the seekbar handle (set to "disable" to disable)
+    seek_handle_color = "#5A8F00",         -- color of the seekbar handle
+    seek_handle_border_color = "#76B900",  -- inner border color drawn inside the seekbar handle (set to "disable" to disable)
     volumebar_match_seek_color = false,    -- match volume bar color with seekbar color (ignores side_buttons_color)
     time_color = "#FFFFFF",                -- color of the timestamps (below seekbar)
     chapter_title_color = "#FFFFFF",       -- color of the chapter title
@@ -150,10 +153,10 @@ local user_opts = {
     middle_buttons_color = "#FFFFFF",      -- color of the middle buttons (skip, jump, chapter, etc.)
     playpause_color = "#FFFFFF",           -- color of the play/pause button
     held_element_color = "#999999",        -- color of the element when held down (pressed)
-    hover_effect_color = "#FF8232",        -- color of a hovered button when hover_effect includes "color"
+    hover_effect_color = "#76B900",        -- color of a hovered button when hover_effect includes "color"
     thumbnail_box_color = "#111111",       -- color of the background for thumbnail box
     thumbnail_box_outline = "#404040",     -- color of the border outline for thumbnail box
-    nibble_color = "#FF8232",              -- color of chapter nibbles on the seekbar
+    nibble_color = "#76B900",              -- color of chapter nibbles on the seekbar
     nibble_current_color = "#FFFFFF",      -- color of the current chapter nibble on the seekbar
     ab_loop_color = "#2596be",             -- color of the A/B loop range on the seekbar
 
@@ -303,6 +306,10 @@ local user_opts = {
     speed_mbtn_right_command = "osd-msg set speed 1",
     speed_wheel_down_command = "osd-msg add speed -0.25",
     speed_wheel_up_command = "osd-msg add speed 0.25",
+
+    -- DLSS Frame Generation button mouse actions
+    dlssg_mbtn_left_command = "script-binding dlssg/cycle",
+    dlssg_mbtn_right_command = "script-binding dlssg/off",
 }
 
 local osc_param = {                  -- calculated by osc_init()
@@ -633,6 +640,7 @@ local state = {
     eof_reached = false,
     ontop = false,
     speed = 1,
+    window_size = nil,                      -- index into the window sizes, once one was chosen
     file_loop = false,
     shuffled = false,
     sliderpos = 0,
@@ -1079,6 +1087,39 @@ local function request_init()
     state.initREQ = true
     request_tick()
 end
+
+-- fractions of the video's own size, in the order the window size button takes them
+local window_sizes = {1, 0.75}
+
+local function set_window_size(index)
+    state.window_size = index
+    local function apply()
+        -- a geometry set at startup would be applied again, over the size chosen
+        -- here, whenever the video output is reconfigured (a filter, a new file)
+        mp.set_property("geometry", "")
+        mp.set_property_number("window-scale", window_sizes[index])
+    end
+    if mp.get_property_native("fullscreen") or mp.get_property_native("window-maximized") then
+        mp.set_property_native("fullscreen", false)
+        mp.set_property_native("window-maximized", false)
+        mp.add_timeout(0.2, apply) -- once the window has left that state
+    else
+        apply()
+    end
+    request_tick()
+end
+-- the next size in the cycle; the first time, the next one below the current size
+local function next_window_size()
+    if state.window_size then
+        return state.window_size % #window_sizes + 1
+    end
+    local current = mp.get_property_number("current-window-scale") or 1
+    for index, size in ipairs(window_sizes) do
+        if size < current - 0.02 then return index end
+    end
+    return 1
+end
+mp.add_key_binding(nil, "window-size", function() set_window_size(next_window_size()) end)
 
 -- Like request_init(), but also request an immediate update
 local function request_init_resize()
@@ -1578,7 +1619,7 @@ local function render_elements(master_ass, osc_vis, wc_vis)
                 -- mouse down styling
                 if element.styledown then
                     local down_style = osc_styles.element_down
-                    if element.name == "title" or element.name == "chapter_title" or element.name == "time_codes" or element.name == "speed" or element.name == "cache_info" then
+                    if element.name == "title" or element.name == "chapter_title" or element.name == "time_codes" or element.name == "speed" or element.name == "cache_info" or element.name == "dlssg" then
                         down_style = down_style:gsub("\\fscx%d+\\fscy%d+", "")
                     end
                     style_ass:append(down_style)
@@ -1782,7 +1823,7 @@ local function render_elements(master_ass, osc_vis, wc_vis)
             local hoverstyle = button_lo.hoverstyle
             if hovered and (hover_effects.size or hover_effects.color) then
                 -- remove font scale tags for these elements, it looks out of place
-                if element.name == "title" or element.name == "time_codes" or element.name == "chapter_title" or element.name == "cache_info" or element.name == "speed" then
+                if element.name == "title" or element.name == "time_codes" or element.name == "chapter_title" or element.name == "cache_info" or element.name == "speed" or element.name == "dlssg" then
                     hoverstyle = hoverstyle:gsub("\\fscx%d+\\fscy%d+", "")
                 end
                 elem_ass:append(hoverstyle .. buttontext)
@@ -2282,6 +2323,9 @@ layouts["default"] = function ()
     if audio_track and user_opts.audio_tracks_button then left_side_button("audio_track", 650) end
     if subtitle_track and user_opts.subtitles_button then left_side_button("sub_track", 750) end
 
+    elements["window_size"].visible = false
+    if user_opts.window_size_button then left_side_button("window_size", 500) end
+
     if audio_track and user_opts.volume_control then
         -- volume button
         left_side_button("vol_ctrl", 850)
@@ -2405,6 +2449,13 @@ layouts["default"] = function ()
     right_side_button("file_loop", 950, user_opts.loop_button)
     right_side_button("shuffle", 1050, user_opts.shuffle_button)
     right_side_button("speed", 1150, user_opts.speed_button, osc_styles.speed, 42)
+    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 450 then
+        end_x = end_x - 8
+        right_side_button("dlssg", 450, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["dlssg"].visible = false
+    end
     right_side_button("download", 1150, state.is_url and user_opts.download_button)
 
     if user_opts.cache_info then
@@ -2573,6 +2624,9 @@ layouts["compact"] = function ()
         left_side_button("jump_forward", 700, 30)
     end
 
+    elements["window_size"].visible = false
+    if user_opts.window_size_button then left_side_button("window_size", 500) end
+
     if state.audio_track_count > 0 and user_opts.volume_control then
         left_side_button("vol_ctrl", 800, nil, 20)
 
@@ -2625,6 +2679,13 @@ layouts["compact"] = function ()
     right_side_button("playlist", 300, user_opts.playlist_button)
     right_side_button("download", 800, state.is_url and user_opts.download_button)
     right_side_button("speed", 800, user_opts.speed_button, osc_styles.speed, 42)
+    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 600 then
+        end_x = end_x - 8
+        right_side_button("dlssg", 600, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["dlssg"].visible = false
+    end
 
     -- time codes
     local time_codes_width = get_time_codes_width()
@@ -2748,6 +2809,9 @@ layouts["mini"] = function ()
         left_side_button("jump_forward", 450, 30)
     end
 
+    elements["window_size"].visible = false
+    if user_opts.window_size_button then left_side_button("window_size", 500) end
+
     if state.audio_track_count > 0 and user_opts.volume_control then
         left_side_button("vol_ctrl", 500, nil, 20)
 
@@ -2800,6 +2864,13 @@ layouts["mini"] = function ()
     right_side_button("playlist", 600, user_opts.playlist_button)
     right_side_button("download", 700, state.is_url and user_opts.download_button)
     right_side_button("speed", 700, user_opts.speed_button, osc_styles.speed, 42)
+    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 500 then
+        end_x = end_x - 8
+        right_side_button("dlssg", 500, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["dlssg"].visible = false
+    end
 
     -- time codes
     local time_codes_width = get_time_codes_width()
@@ -3081,6 +3152,11 @@ local function osc_init()
 
     if scale_with_video then
         osc_param.unscaled_y = baseResY
+        -- following a small window down would make the osc unreadable
+        if user_opts.min_scale > 0 and display_h > 0 then
+            local pixels = user_opts.min_scale * mp.get_property_number("display-hidpi-scale", 1)
+            scale = math.max(scale, pixels * baseResY / display_h)
+        end
     else
         osc_param.unscaled_y = display_h
     end
@@ -3432,6 +3508,33 @@ local function osc_init()
     ne.content = function() return string.format(state.speed % 1 == 0 and "%.1f×" or "%g×", state.speed) end
     ne.tooltipF = locale.speed_control
     bind_buttons("speed")
+
+    --window_size: the window, and the video with it, at a fraction of the video's size
+    ne = new_element("window_size", "button")
+    -- the icon font has no plain window: draw a frame with a title bar
+    ne.content = "{\\p3}m 12 0 l 76 0 b 83 0 88 5 88 12 l 88 60 b 88 67 83 72 76 72 l 12 72 b 5 72 0 67 0 60 " ..
+                 "l 0 12 b 0 5 5 0 12 0 m 6 21 l 6 60 b 6 63 9 66 12 66 l 76 66 b 79 66 82 63 82 60 l 82 21{\\p0}"
+    ne.tooltipF = function()
+        local current = mp.get_property_number("current-window-scale") or 1
+        return "Window size: " .. math.floor(current * 100 + 0.5) .. "%"
+    end
+    ne.eventresponder["mbtn_left_up"] = function () set_window_size(next_window_size()) end
+    ne.eventresponder["mbtn_right_up"] = function () set_window_size(1) end
+
+    --dlssg: off, or the frame rate multiplier in the accent colour
+    ne = new_element("dlssg", "button")
+    ne.content = function()
+        local factor = state.dlssg_factor or 0
+        if factor > 0 then
+            return "{\\1c&H" .. osc_color_convert(user_opts.seekbarfg_color) .. "&\\b1}FG " .. factor .. "×"
+        end
+        return "FG"
+    end
+    ne.tooltipF = function()
+        local factor = state.dlssg_factor or 0
+        return "DLSS Frame Generation: " .. (factor > 0 and factor .. "×" or "off")
+    end
+    bind_buttons("dlssg")
 
     --download
     ne = new_element("download", "button")
@@ -3798,6 +3901,18 @@ local function refresh_input_area()
         hovered_mid and hovered_mid.hitbox.x2 or 0, hovered_mid and hovered_mid.hitbox.y2 or 0, "input_mid")
 end
 
+-- whether the pointer is where a window without decorations is resized from
+local function over_resize_edge()
+    if state.border or state.fullscreen or mp.get_property_native("window-maximized") then
+        return false
+    end
+    local width, height = mp.get_osd_size()
+    local x, y = mp.get_mouse_pos()
+    local edge = mp.get_property_number("options/wayland-edge-pixels-pointer", 16) *
+                 mp.get_property_number("display-hidpi-scale", 1)
+    return x < edge or y < edge or x >= width - edge or y >= height - edge
+end
+
 local function process_event(source, what)
     local action = string.format("%s%s", source, what and ("_" .. what) or "")
 
@@ -3843,7 +3958,13 @@ local function process_event(source, what)
         state.mouse_in_window = true
 
         local mouseX, mouseY = get_virt_mouse_pos()
-        if user_opts.minmousemove == 0 or
+        if not state.active_element and over_resize_edge() then
+            -- stay out of the way of resizing
+            if user_opts.visibility ~= "always" then
+                hide_osc()
+                if window_controls_enabled() then hide_wc() end
+            end
+        elseif user_opts.minmousemove == 0 or
             ((state.last_mouseX ~= nil and state.last_mouseY ~= nil) and
                 (math.abs(mouseX - state.last_mouseX) >= user_opts.minmousemove or
                  math.abs(mouseY - state.last_mouseY) >= user_opts.minmousemove)) then
@@ -4227,6 +4348,12 @@ observe_cached("mute", request_tick)
 observe_cached("eof-reached", request_tick)
 observe_cached("ontop", request_init)
 observe_cached("speed", request_tick)
+-- published by dlssg.lua; absent without it, and then there is no button
+mp.observe_property("user-data/dlssg/factor", "native", function(_, value)
+    local was_missing = state.dlssg_factor == nil
+    state.dlssg_factor = value
+    if was_missing ~= (value == nil) then request_init() else request_tick() end
+end)
 observe_cached("chapter", request_tick)
 -- ensure compatibility with auto loop scripts
 mp.observe_property("loop-file", "bool", function(_, val)

@@ -46,6 +46,7 @@ Create `modernz.conf` in your mpv script-opts directory:
 | vidscale             | auto    | scale osc with the video. (set to `"no"` to disable)                                                                                               |
 | scalewindowed        | 1.0     | osc scale factor when windowed                                                                                                                     |
 | scalefullscreen      | 1.0     | osc scale factor when fullscreen                                                                                                                   |
+| min_scale                  | 1.2           | in small windows, stop shrinking at this many desktop pixels per osc unit (0 = no limit)                          |
 
 ### Elements display
 
@@ -76,7 +77,7 @@ Create `modernz.conf` in your mpv script-opts directory:
 | -------------------------- | ---------------- | ------------------------------------------------------------------------- |
 | show_window_title          | no               | show window title in borderless/fullscreen mode                           |
 | window_title_font_size     | 26               | window title font size                                                    |
-| window_controls            | yes              | show window controls (close, minimize, maximize) in borderless/fullscreen |
+| window_controls            | no               | show window controls (close, minimize, maximize) in borderless/fullscreen |
 | windowcontrols_independent | yes              | show window controls (top bar) and bottom bar independently on hover      |
 
 ### Subtitle and OSD display settings
@@ -124,6 +125,8 @@ watch-later-options-remove=osd-margin-y
 | loop_button                | yes           | show `file loop` button                                                                                            |
 | shuffle_button             | no            | show `shuffle` button                                                                                              |
 | speed_button               | yes           | show speed control button                                                                                          |
+| window_size_button         | yes           | show button switching the window size: 100%, 75%                                                                   |
+| dlssg_button               | yes           | show DLSS Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                                 |
 | buttons_always_active      | none          | force buttons to always be active. can add: `playlist_prev`, `playlist_next`                                       |
 | playpause_size             | 28            | icon size for the play/pause button                                                                                |
 | midbuttons_size            | 24            | icon size for the middle buttons                                                                                   |
@@ -144,10 +147,10 @@ watch-later-options-remove=osd-margin-y
 | windowcontrols_min_hover          | `#43CB44` | color of minimize window controls on hover                                                        |
 | title_color                       | `#FFFFFF` | color of the title                                                                                |
 | seekbar_cache_color               | `#B1B1B1` | color of the cache ranges on the seekbar                                                          |
-| seekbarfg_color                   | `#FF8232` | color of the seekbar progress                                                                     |
+| seekbarfg_color                   | `#76B900` | color of the seekbar progress                                                                     |
 | seekbarbg_color                   | `#999999` | color of the remaining seekbar                                                                    |
-| seek_handle_color                 | `#C96508` | color of the seekbar handle                                                                       |
-| seek_handle_border_color          | `#FF8232` | inner border color drawn inside the seekbar handle (set to `disable` to disable)                  |
+| seek_handle_color                 | `#5A8F00` | color of the seekbar handle                                                                       |
+| seek_handle_border_color          | `#76B900` | inner border color drawn inside the seekbar handle (set to `disable` to disable)                  |
 | volumebar_match_seek_color        | no        | match volume bar color with seekbar color (ignores `side_buttons_color`)                          |
 | time_color                        | `#FFFFFF` | color of the timestamps                                                                           |
 | chapter_title_color               | `#FFFFFF` | color of the chapter title                                                                        |
@@ -156,10 +159,10 @@ watch-later-options-remove=osd-margin-y
 | middle_buttons_color              | `#FFFFFF` | color of the middle buttons (skip, jump, chapter, etc.)                                           |
 | playpause_color                   | `#FFFFFF` | color of the play/pause button                                                                    |
 | held_element_color                | `#999999` | color of the element when held down (pressed)                                                     |
-| hover_effect_color                | `#FF8232` | color of a hovered button when `hover_effect` includes `"color"`                                  |
+| hover_effect_color                | `#76B900` | color of a hovered button when `hover_effect` includes `"color"`                                  |
 | thumbnail_box_color               | `#111111` | color of the background for thumbnail box                                                         |
 | thumbnail_box_outline             | `#404040` | color of the border outline for thumbnail box                                                     |
-| nibble_color                      | `#FF8232` | color of chapter nibbles on the seekbar                                                           |
+| nibble_color                      | `#76B900` | color of chapter nibbles on the seekbar                                                           |
 | nibble_current_color              | `#FFFFFF` | color of the current chapter nibble on the seekbar                                                |
 | ab_loop_color                     | `#2596be` | color of the A/B loop range on the seekbar                                                        |
 | osc_fade_strength                 | 100       | strength of the OSC background fade (0 to disable)                                                |
@@ -286,6 +289,8 @@ Customize the button function based on mouse actions.
 |                               | file_loop_mbtn_right_command     | `osd-msg cycle-values loop-playlist inf no`  |
 | Speed button                  | speed_mbtn_left_command          | `osd-msg add speed 1`                        |
 |                               | speed_mbtn_right_command         | `osd-msg set speed 1`                        |
+| DLSS-G button                 | dlssg_mbtn_left_command          | `script-binding dlssg/cycle`                 |
+|                               | dlssg_mbtn_right_command         | `script-binding dlssg/off`                   |
 |                               | speed_wheel_down_command         | `osd-msg add speed -0.25`                    |
 |                               | speed_wheel_up_command           | `osd-msg add speed 0.25`                     |
 
