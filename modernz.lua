@@ -1092,6 +1092,12 @@ end
 local window_sizes = {1, 0.75, 0.5, 0.25}
 
 local function set_window_size(index)
+    -- mpv-dlssg also centres the window: leave it to dlssg.lua when it is there
+    if state.dlssg_factor ~= nil then
+        mp.commandv("script-message", "dlssg-window", "video", tostring(window_sizes[index]))
+        request_tick()
+        return
+    end
     local function apply()
         -- a geometry set at startup would be applied again, over the size chosen
         -- here, whenever the video output is reconfigured (a filter, a new file)
