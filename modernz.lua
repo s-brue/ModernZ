@@ -51,6 +51,7 @@ local user_opts = {
     vidscale = "auto",                     -- scale osc with the video
     scalewindowed = 1.0,                   -- osc scale factor when windowed
     scalefullscreen = 1.0,                 -- osc scale factor when fullscreen
+    small_layout_width = 550,              -- below this width in osc units, one row: play, seekbar, FG, window size (0 = never)
     min_scale = 1.2,                       -- in small windows, stop shrinking at this many desktop pixels per osc unit (0 = no limit)
 
     -- Elements display
@@ -119,7 +120,7 @@ local user_opts = {
     loop_button = true,                    -- show file loop button
     shuffle_button = false,                -- show shuffle button
     speed_button = true,                   -- show speed control button
-    window_size_button = true,             -- show button switching the window size: 100%, 75%
+    window_size_button = true,             -- show button cycling the window size: 100%, 75%, 50%, 25%
     dlssg_button = true,                   -- show DLSS Frame Generation button (needs dlssg.lua of mpv-dlssg)
 
     buttons_always_active = "none",        -- force buttons to always be active. can add: playlist_prev, playlist_next
@@ -640,7 +641,6 @@ local state = {
     eof_reached = false,
     ontop = false,
     speed = 1,
-    window_size = nil,                      -- index into the window sizes, once one was chosen
     file_loop = false,
     shuffled = false,
     sliderpos = 0,
@@ -1089,10 +1089,9 @@ local function request_init()
 end
 
 -- fractions of the video's own size, in the order the window size button takes them
-local window_sizes = {1, 0.75}
+local window_sizes = {1, 0.75, 0.5, 0.25}
 
 local function set_window_size(index)
-    state.window_size = index
     local function apply()
         -- a geometry set at startup would be applied again, over the size chosen
         -- here, whenever the video output is reconfigured (a filter, a new file)
@@ -1108,18 +1107,23 @@ local function set_window_size(index)
     end
     request_tick()
 end
--- the next size in the cycle; the first time, the next one below the current size
+-- the next size below the current one, however that was set, else back to full
 local function next_window_size()
-    if state.window_size then
-        return state.window_size % #window_sizes + 1
-    end
     local current = mp.get_property_number("current-window-scale") or 1
+    -- mpv-dlssg does not make a window smaller than a fraction of the screen
+    local floor = 0
+    local fraction = mp.get_property_number("options/window-min-screen", 0)
+    local width, height = mp.get_property_number("dwidth"), mp.get_property_number("dheight")
+    local screen_w, screen_h = mp.get_property_number("display-width"), mp.get_property_number("display-height")
+    if width and height and screen_w and screen_h then
+        floor = fraction * math.min(screen_w / width, screen_h / height)
+    end
     for index, size in ipairs(window_sizes) do
-        if size < current - 0.02 then return index end
+        if math.max(size, floor) < current - 0.02 then return index end
     end
     return 1
 end
-mp.add_key_binding(nil, "window-size", function() set_window_size(next_window_size()) end)
+mp.add_key_binding("c", "window-size", function() set_window_size(next_window_size()) end)
 
 -- Like request_init(), but also request an immediate update
 local function request_init_resize()
@@ -2169,6 +2173,64 @@ local function setup_bg_elements(posX, posY, osc_w, osc_h, osc_alpha3, wc_alpha3
 end
 
 -- Default layout
+layouts["small"] = function ()
+    local osc_geo = {w = osc_param.playresx, h = 40}
+
+    osc_param.video_margins.b = osc_geo.h / osc_param.playresy
+    local posX, posY = 0, osc_param.playresy
+    osc_param.areas = {} -- delete areas
+    add_area("input", get_hitbox_coords(posX, posY, 1, osc_geo.w, osc_geo.h))
+    add_area("showhide", 0, get_align(-1 + (2 * user_opts.deadzonesize), posY - osc_geo.h, 0, 0), osc_param.playresx, osc_param.playresy)
+    setup_bg_elements(posX, posY, osc_geo.w, osc_geo.h, user_opts.fade_transparency_strength, user_opts.window_fade_transparency_strength)
+
+    local row = posY - 20
+    local lo, ne
+
+    local function button(name, x, w, style)
+        elements[name].visible = true
+        lo = add_layout(name)
+        lo.geometry = {x = x, y = row, an = 5, w = w, h = 24}
+        lo.style = style
+    end
+
+    -- play on the left, window size and FG on the right, seekbar in between
+    button("play_pause", 24, 24, osc_styles.control_2)
+    local left, right = 48, osc_geo.w - 12
+    if user_opts.window_size_button then
+        button("window_size", right - 12, 24, osc_styles.control_3)
+        right = right - 36
+    end
+    if state.dlssg_factor and user_opts.dlssg_button then
+        button("dlssg", right - 22, 44, osc_styles.speed)
+        right = right - 52
+    else
+        elements["dlssg"].visible = false
+    end
+
+    local length = math.max(right - left, 20)
+    local center = left + length / 2
+    local seekbar_bg_h = seekbar_height_style.height
+    ne = new_element("seekbarbg", "box")
+    ne.visible = user_opts.nibbles_style ~= "gap"
+    lo = add_layout("seekbarbg")
+    lo.geometry = {x = center, y = row, an = 5, w = length, h = seekbar_bg_h}
+    lo.layer = 15
+    lo.style = osc_styles.seekbar_bg
+    lo.box.radius = user_opts.slider_rounded_corners and seekbar_height_style.radius or 0
+    lo.alpha[1] = 128
+
+    lo = add_layout("seekbar")
+    local seekbar_h = 18
+    lo.geometry = {x = center, y = row, an = 5, w = length, h = seekbar_h}
+    lo.layer = 49
+    lo.style = osc_styles.seekbar_fg
+    lo.slider.handle_color = user_opts.seek_handle_color
+    lo.slider.handle_border = user_opts.seek_handle_border_color
+    lo.slider.gap = (seekbar_h - seekbar_bg_h) / 2.0
+    lo.slider.radius = user_opts.slider_rounded_corners and seekbar_height_style.radius or 0
+    lo.slider.tooltip_an = 2
+end
+
 layouts["default"] = function ()
     local no_title = not user_opts.show_title
     local no_chapter = not user_opts.show_chapter_title
@@ -3727,6 +3789,8 @@ local function osc_init()
     -- load layout
     if state.is_image then
         layouts["modern-image"]()
+    elseif osc_param.playresx < user_opts.small_layout_width then
+        layouts["small"]()
     elseif layouts[user_opts.layout] then
         layouts[user_opts.layout]()
     else

@@ -47,6 +47,7 @@ Create `modernz.conf` in your mpv script-opts directory:
 | scalewindowed        | 1.0     | osc scale factor when windowed                                                                                                                     |
 | scalefullscreen      | 1.0     | osc scale factor when fullscreen                                                                                                                   |
 | min_scale                  | 1.2           | in small windows, stop shrinking at this many desktop pixels per osc unit (0 = no limit)                          |
+| small_layout_width         | 550           | below this width in osc units, one row: play, seekbar, FG, window size (0 = never)                                 |
 
 ### Elements display
 
@@ -125,7 +126,7 @@ watch-later-options-remove=osd-margin-y
 | loop_button                | yes           | show `file loop` button                                                                                            |
 | shuffle_button             | no            | show `shuffle` button                                                                                              |
 | speed_button               | yes           | show speed control button                                                                                          |
-| window_size_button         | yes           | show button switching the window size: 100%, 75%                                                                   |
+| window_size_button         | yes           | show button cycling the window size: 100%, 75%, 50%, 25%                                                          |
 | dlssg_button               | yes           | show DLSS Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                                 |
 | buttons_always_active      | none          | force buttons to always be active. can add: `playlist_prev`, `playlist_next`                                       |
 | playpause_size             | 28            | icon size for the play/pause button                                                                                |
