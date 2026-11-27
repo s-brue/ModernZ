@@ -126,6 +126,8 @@ watch-later-options-remove=osd-margin-y
 | loop_button                | yes           | show `file loop` button                                                                                            |
 | shuffle_button             | no            | show `shuffle` button                                                                                              |
 | speed_button               | yes           | show speed control button                                                                                          |
+| nv_button                  | yes           | show NVIDIA video Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                       |
+| sharpness_button           | yes           | show sharpening button (needs `dlssg.lua` of mpv-dlssg)                                                          |
 | window_size_button         | yes           | show button cycling the window size: 100%, 75%, 50%, 25%                                                          |
 | dlssg_button               | yes           | show DLSS Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                                 |
 | buttons_always_active      | none          | force buttons to always be active. can add: `playlist_prev`, `playlist_next`                                       |

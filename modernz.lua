@@ -120,6 +120,8 @@ local user_opts = {
     loop_button = true,                    -- show file loop button
     shuffle_button = false,                -- show shuffle button
     speed_button = true,                   -- show speed control button
+    nv_button = true,                      -- show NVIDIA video Frame Generation button (needs dlssg.lua of mpv-dlssg)
+    sharpness_button = true,               -- show sharpening button (needs dlssg.lua of mpv-dlssg)
     window_size_button = true,             -- show button cycling the window size: 100%, 75%, 50%, 25%
     dlssg_button = true,                   -- show DLSS Frame Generation button (needs dlssg.lua of mpv-dlssg)
 
@@ -1629,7 +1631,7 @@ local function render_elements(master_ass, osc_vis, wc_vis)
                 -- mouse down styling
                 if element.styledown then
                     local down_style = osc_styles.element_down
-                    if element.name == "title" or element.name == "chapter_title" or element.name == "time_codes" or element.name == "speed" or element.name == "cache_info" or element.name == "dlssg" then
+                    if element.name == "title" or element.name == "chapter_title" or element.name == "time_codes" or element.name == "speed" or element.name == "cache_info" or element.name == "dlssg" or element.name == "sharpness" or element.name == "nv" then
                         down_style = down_style:gsub("\\fscx%d+\\fscy%d+", "")
                     end
                     style_ass:append(down_style)
@@ -1833,7 +1835,7 @@ local function render_elements(master_ass, osc_vis, wc_vis)
             local hoverstyle = button_lo.hoverstyle
             if hovered and (hover_effects.size or hover_effects.color) then
                 -- remove font scale tags for these elements, it looks out of place
-                if element.name == "title" or element.name == "time_codes" or element.name == "chapter_title" or element.name == "cache_info" or element.name == "speed" or element.name == "dlssg" then
+                if element.name == "title" or element.name == "time_codes" or element.name == "chapter_title" or element.name == "cache_info" or element.name == "speed" or element.name == "dlssg" or element.name == "sharpness" or element.name == "nv" then
                     hoverstyle = hoverstyle:gsub("\\fscx%d+\\fscy%d+", "")
                 end
                 elem_ass:append(hoverstyle .. buttontext)
@@ -2212,6 +2214,12 @@ layouts["small"] = function ()
     else
         elements["dlssg"].visible = false
     end
+    if state.dlssg_nv and user_opts.nv_button then
+        button("nv", right - 30, 60, osc_styles.speed)
+        right = right - 66
+    else
+        elements["nv"].visible = false
+    end
 
     local length = math.max(right - left, 20)
     local center = left + length / 2
@@ -2524,6 +2532,19 @@ layouts["default"] = function ()
     else
         elements["dlssg"].visible = false
     end
+    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 550 then
+        end_x = end_x - 6
+        right_side_button("nv", 550, true, osc_styles.speed, 62)
+        end_x = end_x - 14
+    else
+        elements["nv"].visible = false
+    end
+    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 650 then
+        right_side_button("sharpness", 650, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["sharpness"].visible = false
+    end
     right_side_button("download", 1150, state.is_url and user_opts.download_button)
 
     if user_opts.cache_info then
@@ -2754,6 +2775,19 @@ layouts["compact"] = function ()
     else
         elements["dlssg"].visible = false
     end
+    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 700 then
+        end_x = end_x - 6
+        right_side_button("nv", 700, true, osc_styles.speed, 62)
+        end_x = end_x - 14
+    else
+        elements["nv"].visible = false
+    end
+    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 800 then
+        right_side_button("sharpness", 800, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["sharpness"].visible = false
+    end
 
     -- time codes
     local time_codes_width = get_time_codes_width()
@@ -2938,6 +2972,19 @@ layouts["mini"] = function ()
         end_x = end_x - 8
     else
         elements["dlssg"].visible = false
+    end
+    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 600 then
+        end_x = end_x - 6
+        right_side_button("nv", 600, true, osc_styles.speed, 62)
+        end_x = end_x - 14
+    else
+        elements["nv"].visible = false
+    end
+    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 700 then
+        right_side_button("sharpness", 700, true, osc_styles.speed, 52)
+        end_x = end_x - 8
+    else
+        elements["sharpness"].visible = false
     end
 
     -- time codes
@@ -3603,6 +3650,40 @@ local function osc_init()
         return "DLSS Frame Generation: " .. (factor > 0 and factor .. "×" or "off")
     end
     bind_buttons("dlssg")
+
+    --nv: NVIDIA video frame generation, off or mode and multiplier (M2, H4, ...)
+    ne = new_element("nv", "button")
+    ne.content = function()
+        local level = state.dlssg_nv or ""
+        if level ~= "" then
+            return "{\\1c&H" .. osc_color_convert(user_opts.seekbarfg_color) .. "&\\b1}NV " .. level .. "×"
+        end
+        return "NV"
+    end
+    ne.tooltipF = function()
+        local level = state.dlssg_nv or ""
+        if level == "" then return "NVIDIA video Frame Generation: off" end
+        local mode = level:sub(1, 1) == "H" and "high" or level:sub(1, 1) == "M" and "medium" or "low"
+        return "NVIDIA video Frame Generation: " .. mode .. " " .. level:sub(2) .. "×"
+    end
+    ne.eventresponder["mbtn_left_up"] = function () mp.commandv("script-binding", "dlssg/nv") end
+    ne.eventresponder["mbtn_right_up"] = function () mp.commandv("script-binding", "dlssg/off") end
+
+    --sharpness: off, or the strength in the accent colour
+    ne = new_element("sharpness", "button")
+    ne.content = function()
+        local level = state.dlssg_sharpness or 0
+        if level > 0 then
+            return "{\\1c&H" .. osc_color_convert(user_opts.seekbarfg_color) .. "&\\b1}SH " .. level
+        end
+        return "SH"
+    end
+    ne.tooltipF = function()
+        local level = state.dlssg_sharpness or 0
+        return "Sharpness: " .. (level > 0 and level or "off")
+    end
+    ne.eventresponder["mbtn_left_up"] = function () mp.commandv("script-binding", "dlssg/sharpen") end
+    ne.eventresponder["mbtn_right_up"] = function () mp.commandv("script-binding", "dlssg/sharpen-off") end
 
     --download
     ne = new_element("download", "button")
@@ -4418,6 +4499,16 @@ observe_cached("mute", request_tick)
 observe_cached("eof-reached", request_tick)
 observe_cached("ontop", request_init)
 observe_cached("speed", request_tick)
+mp.observe_property("user-data/dlssg/nv", "native", function(_, value)
+    local was_missing = state.dlssg_nv == nil
+    state.dlssg_nv = value
+    if was_missing ~= (value == nil) then request_init() else request_tick() end
+end)
+mp.observe_property("user-data/dlssg/sharpness", "native", function(_, value)
+    local was_missing = state.dlssg_sharpness == nil
+    state.dlssg_sharpness = value
+    if was_missing ~= (value == nil) then request_init() else request_tick() end
+end)
 -- published by dlssg.lua; absent without it, and then there is no button
 mp.observe_property("user-data/dlssg/factor", "native", function(_, value)
     local was_missing = state.dlssg_factor == nil
