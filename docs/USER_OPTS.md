@@ -127,6 +127,7 @@ watch-later-options-remove=osd-margin-y
 | shuffle_button             | no            | show `shuffle` button                                                                                              |
 | speed_button               | yes           | show speed control button                                                                                          |
 | nv_button                  | yes           | show NVIDIA video Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                       |
+| sr_button                  | yes           | show NVIDIA Super Resolution button (needs `dlssg.lua` of mpv-dlssg)                                             |
 | sharpness_button           | yes           | show sharpening button (needs `dlssg.lua` of mpv-dlssg)                                                          |
 | window_size_button         | yes           | show button cycling the window size: 100%, 75%, 50%, 25%                                                          |
 | dlssg_button               | yes           | show DLSS Frame Generation button (needs `dlssg.lua` of mpv-dlssg)                                                 |
