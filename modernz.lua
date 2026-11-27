@@ -2161,6 +2161,23 @@ end
 
 local layouts = {}
 
+-- Right side buttons that find no room are hidden, in this order, rather than
+-- drawn over whatever is to their left. Full screen always stays.
+local drop_order = {
+    "cache_info", "shuffle", "file_loop", "ontop", "screenshot", "download", "speed", "info",
+    "playlist", "sharpness", "sr", "sub_track", "audio_track", "nv", "dlssg",
+}
+
+-- place(skip) lays the buttons out without those in skip and returns how far
+-- left they reach
+local function place_fitting(limit, place)
+    local skip, i = {}, 0
+    while place(skip) < limit and i < #drop_order do
+        repeat i = i + 1 until i > #drop_order or elements[drop_order[i]].visible
+        if i <= #drop_order then skip[drop_order[i]] = true end
+    end
+end
+
 -- create the OSC fade background box and window bar alpha box
 local function setup_bg_elements(posX, posY, osc_w, osc_h, osc_alpha3, wc_alpha3)
     new_element("osc_fade_bg", "box")
@@ -2507,59 +2524,74 @@ layouts["default"] = function ()
     end
 
     -- right side buttons
-    local end_x = osc_geo.w - 37
-    local function right_side_button(name, min_w, vis_extra, style, w)
-        local vis = (osc_param.playresx >= min_w - outeroffset) and (vis_extra == nil or vis_extra)
-        elements[name].visible = vis
-        if vis then
-            lo = add_layout(name)
-            lo.geometry = {x = end_x, y = refY - (user_opts.osc_height / 2), an = 5, w = (w or 24), h = 24}
-            lo.style = style or osc_styles.control_3
-            end_x = end_x - 45
+    -- the right side starts past the central buttons
+    local center_reach = user_opts.jump_buttons and 75 or 25
+    if chapter_skip_buttons then center_reach = offset + 75 end
+    if user_opts.track_nextprev_buttons and elements["playlist_next"].visible then
+        center_reach = 75 + (chapter_skip_buttons and 60 or 0) + offset
+    end
+    local end_x
+    place_fitting(refX + center_reach + 8, function(skip)
+        end_x = osc_geo.w - 37
+        local edge = osc_geo.w
+        local function right_side_button(name, min_w, vis_extra, style, w)
+            local vis = not skip[name] and (osc_param.playresx >= min_w - outeroffset) and (vis_extra == nil or vis_extra)
+            elements[name].visible = vis
+            if vis then
+                lo = add_layout(name)
+                edge = end_x - (w or 24) / 2
+                lo.geometry = {x = end_x, y = refY - (user_opts.osc_height / 2), an = 5, w = (w or 24), h = 24}
+                lo.style = style or osc_styles.control_3
+                end_x = end_x - 45
+            end
         end
-    end
 
-    right_side_button("fullscreen", 550, user_opts.fullscreen_button)
-    right_side_button("info", 650, user_opts.info_button)
-    right_side_button("ontop", 750, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
-    right_side_button("screenshot", 850, user_opts.screenshot_button)
-    right_side_button("file_loop", 950, user_opts.loop_button)
-    right_side_button("shuffle", 1050, user_opts.shuffle_button)
-    right_side_button("speed", 1150, user_opts.speed_button, osc_styles.speed, 42)
-    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 450 then
-        end_x = end_x - 8
-        right_side_button("dlssg", 450, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["dlssg"].visible = false
-    end
-    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 550 then
-        end_x = end_x - 6
-        right_side_button("nv", 550, true, osc_styles.speed, 62)
-        end_x = end_x - 14
-    else
-        elements["nv"].visible = false
-    end
-    if state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 650 then
-        right_side_button("sr", 650, true, osc_styles.speed, 56)
-        end_x = end_x - 12
-    else
-        elements["sr"].visible = false
-    end
-    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 750 then
-        right_side_button("sharpness", 750, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["sharpness"].visible = false
-    end
-    right_side_button("download", 1150, state.is_url and user_opts.download_button)
+        right_side_button("fullscreen", 550, user_opts.fullscreen_button)
+        right_side_button("info", 650, user_opts.info_button)
+        right_side_button("ontop", 750, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
+        right_side_button("screenshot", 850, user_opts.screenshot_button)
+        right_side_button("file_loop", 950, user_opts.loop_button)
+        right_side_button("shuffle", 1050, user_opts.shuffle_button)
+        right_side_button("speed", 1150, user_opts.speed_button, osc_styles.speed, 42)
+        if not skip.dlssg and state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 450 then
+            end_x = end_x - 8
+            right_side_button("dlssg", 450, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["dlssg"].visible = false
+        end
+        if not skip.nv and state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 550 then
+            end_x = end_x - 6
+            right_side_button("nv", 550, true, osc_styles.speed, 62)
+            end_x = end_x - 14
+        else
+            elements["nv"].visible = false
+        end
+        if not skip.sr and state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 650 then
+            right_side_button("sr", 650, true, osc_styles.speed, 56)
+            end_x = end_x - 12
+        else
+            elements["sr"].visible = false
+        end
+        if not skip.sharpness and state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 750 then
+            right_side_button("sharpness", 750, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["sharpness"].visible = false
+        end
+        right_side_button("download", 1150, state.is_url and user_opts.download_button)
 
-    if user_opts.cache_info then
-        right_side_button("cache_info", 1250, user_opts.cache_info, osc_styles.cache, user_opts.cache_info_speed and 70 or 45)
-        lo.geometry.x  = lo.geometry.x + 7
-        lo.geometry.an = 6
-        lo.alpha[3] = 0
-    end
+        if user_opts.cache_info then
+            right_side_button("cache_info", 1250, user_opts.cache_info, osc_styles.cache, user_opts.cache_info_speed and 70 or 45)
+            if elements["cache_info"].visible then
+                lo.geometry.x  = lo.geometry.x + 7
+                lo.geometry.an = 6
+                lo.alpha[3] = 0
+            end
+        end
+        return edge
+    end)
+
 end
 
 layouts["compact"] = function ()
@@ -2756,51 +2788,58 @@ layouts["compact"] = function ()
     end
 
     -- right side buttons
-    local end_x = osc_geo.w - 37
-    local function right_side_button(name, min_w, vis_extra, style, w)
-        local vis = (osc_param.playresx >= min_w) and (vis_extra == nil or vis_extra)
-        elements[name].visible = vis
-        if vis then
-            lo = add_layout(name)
-            lo.geometry = {x = end_x, y = refY - (user_opts.osc_height / 2), an = 5, w = (w or 24), h = 24}
-            lo.style = style or osc_styles.control_2
-            end_x = end_x - 45
+    local tc_width = (state.duration or 0) > 0 and get_time_codes_width() or 0
+    local end_x
+    place_fitting(start_x - 20, function(skip)
+        end_x = osc_geo.w - 37
+        local edge = osc_geo.w
+        local function right_side_button(name, min_w, vis_extra, style, w)
+            local vis = not skip[name] and (osc_param.playresx >= min_w) and (vis_extra == nil or vis_extra)
+            elements[name].visible = vis
+            if vis then
+                lo = add_layout(name)
+                edge = end_x - (w or 24) / 2
+                lo.geometry = {x = end_x, y = refY - (user_opts.osc_height / 2), an = 5, w = (w or 24), h = 24}
+                lo.style = style or osc_styles.control_2
+                end_x = end_x - 45
+            end
         end
-    end
 
-    right_side_button("fullscreen", 300, user_opts.fullscreen_button)
-    right_side_button("ontop", 400, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
-    right_side_button("sub_track", 500, user_opts.subtitles_button and state.sub_track_count > 0)
-    right_side_button("audio_track", 600, user_opts.audio_tracks_button and state.audio_track_count > 0)
-    right_side_button("playlist", 300, user_opts.playlist_button)
-    right_side_button("download", 800, state.is_url and user_opts.download_button)
-    right_side_button("speed", 800, user_opts.speed_button, osc_styles.speed, 42)
-    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 600 then
-        end_x = end_x - 8
-        right_side_button("dlssg", 600, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["dlssg"].visible = false
-    end
-    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 700 then
-        end_x = end_x - 6
-        right_side_button("nv", 700, true, osc_styles.speed, 62)
-        end_x = end_x - 14
-    else
-        elements["nv"].visible = false
-    end
-    if state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 800 then
-        right_side_button("sr", 800, true, osc_styles.speed, 56)
-        end_x = end_x - 12
-    else
-        elements["sr"].visible = false
-    end
-    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 900 then
-        right_side_button("sharpness", 900, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["sharpness"].visible = false
-    end
+        right_side_button("fullscreen", 300, user_opts.fullscreen_button)
+        right_side_button("ontop", 400, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
+        right_side_button("sub_track", 500, user_opts.subtitles_button and state.sub_track_count > 0)
+        right_side_button("audio_track", 600, user_opts.audio_tracks_button and state.audio_track_count > 0)
+        right_side_button("playlist", 300, user_opts.playlist_button)
+        right_side_button("download", 800, state.is_url and user_opts.download_button)
+        right_side_button("speed", 800, user_opts.speed_button, osc_styles.speed, 42)
+        if not skip.dlssg and state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 600 then
+            end_x = end_x - 8
+            right_side_button("dlssg", 600, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["dlssg"].visible = false
+        end
+        if not skip.nv and state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 700 then
+            end_x = end_x - 6
+            right_side_button("nv", 700, true, osc_styles.speed, 62)
+            end_x = end_x - 14
+        else
+            elements["nv"].visible = false
+        end
+        if not skip.sr and state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 800 then
+            right_side_button("sr", 800, true, osc_styles.speed, 56)
+            end_x = end_x - 12
+        else
+            elements["sr"].visible = false
+        end
+        if not skip.sharpness and state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 900 then
+            right_side_button("sharpness", 900, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["sharpness"].visible = false
+        end
+        return math.min(edge, end_x + 20 - tc_width)
+    end)
 
     -- time codes
     local time_codes_width = get_time_codes_width()
@@ -2960,51 +2999,58 @@ layouts["mini"] = function ()
     end
 
     -- right side buttons
-    local end_x = osc_geo.w - 37
-    local function right_side_button(name, min_w, vis_extra, style, w)
-        local vis = (osc_param.playresx >= min_w) and (vis_extra == nil or vis_extra)
-        elements[name].visible = vis
-        if vis then
-            lo = add_layout(name)
-            lo.geometry = {x = end_x, y = refY - first_row_y, an = 5, w = (w or 24), h = 20}
-            lo.style = style or osc_styles.control_mini
-            end_x = end_x - 35
+    local tc_width = (state.duration or 0) > 0 and get_time_codes_width() or 0
+    local end_x
+    place_fitting(start_x - 20, function(skip)
+        end_x = osc_geo.w - 37
+        local edge = osc_geo.w
+        local function right_side_button(name, min_w, vis_extra, style, w)
+            local vis = not skip[name] and (osc_param.playresx >= min_w) and (vis_extra == nil or vis_extra)
+            elements[name].visible = vis
+            if vis then
+                lo = add_layout(name)
+                edge = end_x - (w or 24) / 2
+                lo.geometry = {x = end_x, y = refY - first_row_y, an = 5, w = (w or 24), h = 20}
+                lo.style = style or osc_styles.control_mini
+                end_x = end_x - 35
+            end
         end
-    end
 
-    right_side_button("fullscreen", 250, user_opts.fullscreen_button)
-    right_side_button("ontop", 300, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
-    right_side_button("sub_track", 400, user_opts.subtitles_button and state.sub_track_count > 0)
-    right_side_button("audio_track", 500, user_opts.audio_tracks_button and state.audio_track_count > 0)
-    right_side_button("playlist", 600, user_opts.playlist_button)
-    right_side_button("download", 700, state.is_url and user_opts.download_button)
-    right_side_button("speed", 700, user_opts.speed_button, osc_styles.speed, 42)
-    if state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 500 then
-        end_x = end_x - 8
-        right_side_button("dlssg", 500, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["dlssg"].visible = false
-    end
-    if state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 600 then
-        end_x = end_x - 6
-        right_side_button("nv", 600, true, osc_styles.speed, 62)
-        end_x = end_x - 14
-    else
-        elements["nv"].visible = false
-    end
-    if state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 700 then
-        right_side_button("sr", 700, true, osc_styles.speed, 56)
-        end_x = end_x - 12
-    else
-        elements["sr"].visible = false
-    end
-    if state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 800 then
-        right_side_button("sharpness", 800, true, osc_styles.speed, 52)
-        end_x = end_x - 8
-    else
-        elements["sharpness"].visible = false
-    end
+        right_side_button("fullscreen", 250, user_opts.fullscreen_button)
+        right_side_button("ontop", 300, user_opts.ontop_button and not (window_controls_enabled() and user_opts.ontop_in_topbar and state.ontop))
+        right_side_button("sub_track", 400, user_opts.subtitles_button and state.sub_track_count > 0)
+        right_side_button("audio_track", 500, user_opts.audio_tracks_button and state.audio_track_count > 0)
+        right_side_button("playlist", 600, user_opts.playlist_button)
+        right_side_button("download", 700, state.is_url and user_opts.download_button)
+        right_side_button("speed", 700, user_opts.speed_button, osc_styles.speed, 42)
+        if not skip.dlssg and state.dlssg_factor and user_opts.dlssg_button and osc_param.playresx >= 500 then
+            end_x = end_x - 8
+            right_side_button("dlssg", 500, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["dlssg"].visible = false
+        end
+        if not skip.nv and state.dlssg_nv and user_opts.nv_button and osc_param.playresx >= 600 then
+            end_x = end_x - 6
+            right_side_button("nv", 600, true, osc_styles.speed, 62)
+            end_x = end_x - 14
+        else
+            elements["nv"].visible = false
+        end
+        if not skip.sr and state.dlssg_sr and user_opts.sr_button and osc_param.playresx >= 700 then
+            right_side_button("sr", 700, true, osc_styles.speed, 56)
+            end_x = end_x - 12
+        else
+            elements["sr"].visible = false
+        end
+        if not skip.sharpness and state.dlssg_sharpness and user_opts.sharpness_button and osc_param.playresx >= 800 then
+            right_side_button("sharpness", 800, true, osc_styles.speed, 52)
+            end_x = end_x - 8
+        else
+            elements["sharpness"].visible = false
+        end
+        return math.min(edge, end_x - tc_width)
+    end)
 
     -- time codes
     local time_codes_width = get_time_codes_width()
@@ -3657,6 +3703,7 @@ local function osc_init()
 
     --dlssg: off, or the frame rate multiplier in the accent colour
     ne = new_element("dlssg", "button")
+    ne.enabled = (state.dlssg_supported or {}).fg ~= false
     ne.content = function()
         local factor = state.dlssg_factor or 0
         if factor > 0 then
@@ -3672,6 +3719,7 @@ local function osc_init()
 
     --nv: NVIDIA video frame generation, off or mode and multiplier (M2, H4, ...)
     ne = new_element("nv", "button")
+    ne.enabled = (state.dlssg_supported or {}).nv ~= false
     ne.content = function()
         local level = state.dlssg_nv or ""
         if level ~= "" then
@@ -3690,6 +3738,7 @@ local function osc_init()
 
     --sr: NVIDIA Super Resolution, off or the kind of source it is set for
     ne = new_element("sr", "button")
+    ne.enabled = (state.dlssg_supported or {}).sr ~= false
     ne.content = function()
         local level = state.dlssg_sr or ""
         if level ~= "" then
@@ -4544,6 +4593,10 @@ mp.observe_property("user-data/dlssg/sr", "native", function(_, value)
     local was_missing = state.dlssg_sr == nil
     state.dlssg_sr = value
     if was_missing ~= (value == nil) then request_init() else request_tick() end
+end)
+mp.observe_property("user-data/dlssg/supported", "native", function(_, value)
+    state.dlssg_supported = value
+    request_init()
 end)
 mp.observe_property("user-data/dlssg/sharpness", "native", function(_, value)
     local was_missing = state.dlssg_sharpness == nil
